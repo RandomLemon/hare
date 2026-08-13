@@ -2,6 +2,9 @@ package com.randomlemon.hare.device
 
 import android.app.ActivityManager
 import android.content.Context
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.GLES20
 import android.os.Build
 import java.io.File
 import java.util.Locale
@@ -25,7 +28,7 @@ object DeviceInfoLoader {
             phoneModel = readPhoneModel(),
             cpuModel = readCpuModel(),
             ramCapacity = readRamCapacity(context),
-            ramFrequency = readRamFrequency(),
+            gpuModel = readGpuModel(),
         )
     }
 
@@ -63,29 +66,46 @@ object DeviceInfoLoader {
         return String.format(Locale.US, "%.1f GB", memoryInfo.totalMem / 1_073_741_824.0)
     }
 
-    /**
-     * 内存频率无公开 API：扫描 /sys/class/devfreq 下名称含 dram/ddr/mem 的节点（内核 devfreq 标准
-     * 接口，DRAM 频率通用暴露点），取 cur_freq（为 0/缺失时退回 max_freq）的最大值；找不到则 "未知"。
-     */
-    private fun readRamFrequency(): String {
-        val nodes = runCatching {
-            File("/sys/class/devfreq").listFiles()?.filter { it.isDirectory }
-        }.getOrNull() ?: return "未知"
-        val keywords = listOf("dram", "ddr", "mem")
-        var bestHz: Long? = null
-        for (node in nodes) {
-            val name = node.name.lowercase()
-            if (!keywords.any { name.contains(it) }) continue
-            val cur = runCatching { File(node, "cur_freq").readText().trim().toLongOrNull() }.getOrNull()
-            val max = runCatching { File(node, "max_freq").readText().trim().toLongOrNull() }.getOrNull()
-            val hz = cur?.takeIf { it > 0 } ?: max
-            if (hz != null && (bestHz == null || hz > bestHz)) bestHz = hz
-        }
-        val hz = bestHz ?: return "未知"
-        return if (hz >= 1_000_000_000L) {
-            String.format(Locale.US, "%.2f GHz", hz / 1_000_000_000.0)
-        } else {
-            String.format(Locale.US, "%d MHz", hz / 1_000_000L)
+    /** 显卡型号：通过无窗口的 EGL Pbuffer 上下文查询 GL_RENDERER（GPU 型号的标准来源）。 */
+    private fun readGpuModel(): String =
+        runCatching { queryGlRenderer() }.getOrNull()?.takeIf { it.isNotBlank() } ?: "未知"
+
+    private fun queryGlRenderer(): String? {
+        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        if (display == EGL14.EGL_NO_DISPLAY) return null
+        val version = IntArray(2)
+        if (!EGL14.eglInitialize(display, version, 0, version, 1)) return null
+        try {
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val numConfigs = IntArray(1)
+            val attribs = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_NONE,
+            )
+            if (!EGL14.eglChooseConfig(display, attribs, 0, configs, 0, 1, numConfigs, 0) || numConfigs[0] < 1) {
+                return null
+            }
+            val config = configs[0] ?: return null
+            val ctxAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+            val context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
+                ?: return null
+            try {
+                val surfaceAttribs = intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE)
+                val surface = EGL14.eglCreatePbufferSurface(display, config, surfaceAttribs, 0)
+                    ?: return null
+                try {
+                    if (!EGL14.eglMakeCurrent(display, surface, surface, context)) return null
+                    return GLES20.glGetString(GLES20.GL_RENDERER)?.trim()
+                } finally {
+                    EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                    EGL14.eglDestroySurface(display, surface)
+                }
+            } finally {
+                EGL14.eglDestroyContext(display, context)
+            }
+        } finally {
+            EGL14.eglTerminate(display)
         }
     }
 }

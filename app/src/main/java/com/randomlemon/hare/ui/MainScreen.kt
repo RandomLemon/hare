@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,7 +48,16 @@ fun MainScreen(initialTab: MainTab = MainTab.Home) {
         bottomBar = { MainBottomBar(selectedTab = selectedTab, onSelect = { selectedTab = it }) }
     ) { innerPadding ->
         when (selectedTab) {
-            MainTab.Home -> DeviceInfoScreen(modifier = Modifier.padding(innerPadding))
+            MainTab.Home -> Column(
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                DeviceInfoCard()
+                CpuDetailCard()
+            }
             else -> PlaceholderScreen(tab = selectedTab, modifier = Modifier.padding(innerPadding))
         }
     }

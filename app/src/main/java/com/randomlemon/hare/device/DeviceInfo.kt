@@ -5,5 +5,5 @@ data class DeviceInfo(
     val phoneModel: String,
     val cpuModel: String,
     val ramCapacity: String,
-    val ramFrequency: String,
+    val gpuModel: String,
 )
