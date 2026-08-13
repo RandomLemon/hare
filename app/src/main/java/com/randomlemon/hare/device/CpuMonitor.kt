@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
  * 约定：
  * - [sample] 在 IO 线程执行；占用基于相邻两次采样差值，来源可读但首次调用无历史差值时以 0% 占位，
  *   来源不可用（如模拟器无 cpuidle）时返回 null，UI 同样显示 0% 占位；
+ * - 启动可用 [isRootAvailable] 探测 su 权限是否可用（与采样共用缓存与探测逻辑）；
  * - root 不可用或任一来源读取失败时对应字段回退（占用 null / 负载 null / 频率 0），不抛异常；
  * - 采样间隔由调用方决定（UI 侧控制刷新节奏）。
  */
@@ -45,6 +46,9 @@ object CpuMonitor {
 
     /** 读取一次 CPU 采样（IO 线程）。 */
     suspend fun sample(): CpuSample = withContext(Dispatchers.IO) { readSample() }
+
+    /** 启动探测：su 权限是否可用（IO 线程执行；结果缓存 [ROOT_PROBE_INTERVAL_MS]，与采样共用）。 */
+    suspend fun isRootAvailable(): Boolean = withContext(Dispatchers.IO) { rootAvailable() }
 
     @Synchronized
     private fun readSample(): CpuSample {
