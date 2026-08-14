@@ -50,10 +50,20 @@ object DeviceInfoLoader {
 
     /** 优先 API 31+ 的 SoC 字段（如 "Qualcomm SM8550"），否则解析 /proc/cpuinfo。 */
     private fun readCpuModel(): String {
-        val socManufacturer = Build.SOC_MANUFACTURER?.takeIf { it.isNotBlank() }
-        val socModel = Build.SOC_MODEL?.takeIf { it.isNotBlank() }
-        val soc = if (socManufacturer != null && socModel != null) "$socManufacturer $socModel" else socModel ?: socManufacturer
-        if (!soc.isNullOrBlank()) return soc
+        // Build.SOC_MANUFACTURER / SOC_MODEL 自 API 31 引入：低版本设备上直接访问该静态字段
+        // 会抛 NoSuchFieldError，必须先判断版本；runCatching 兜底个别 ROM 的异常取值。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val soc = runCatching {
+                val socManufacturer = Build.SOC_MANUFACTURER?.takeIf { it.isNotBlank() }
+                val socModel = Build.SOC_MODEL?.takeIf { it.isNotBlank() }
+                when {
+                    socManufacturer != null && socModel != null -> "$socManufacturer $socModel"
+                    socModel != null -> socModel
+                    else -> socManufacturer
+                }
+            }.getOrNull()
+            if (!soc.isNullOrBlank()) return soc
+        }
         val lines = runCatching { File("/proc/cpuinfo").readLines() }.getOrNull()
         if (lines != null) {
             for (key in listOf("Hardware", "model name", "Processor")) {
