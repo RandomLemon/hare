@@ -13,6 +13,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
@@ -20,9 +22,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.randomlemon.hare.device.CpuSample
+import com.randomlemon.hare.device.DeviceInfoLoader
 import com.randomlemon.hare.ui.theme.HareTheme
 import java.util.Locale
 import kotlin.math.sin
@@ -30,17 +35,20 @@ import kotlin.math.sin
 /** 表格每行最多显示的核心数。 */
 private const val MAX_CORES_PER_ROW = 4
 
-/** CPU 详情卡片：首行整机 CPU 占用，下方表格内为每个核心的占用折线图（每行至多 4 核）。 */
+/** CPU 详情卡片：首行 CPU 型号，下方表格内为每个核心的占用折线图（每行至多 4 核）。 */
 @Composable
 fun CpuDetailCard(samples: List<CpuSample>, modifier: Modifier = Modifier) {
-    CpuDetailCardContent(samples = samples, modifier = modifier)
+    val cpuModel by produceState(initialValue = "加载中") {
+        value = DeviceInfoLoader.loadCpuModel()
+    }
+    CpuDetailCardContent(cpuModel = cpuModel, samples = samples, modifier = modifier)
 }
 
 @Composable
-private fun CpuDetailCardContent(samples: List<CpuSample>, modifier: Modifier = Modifier) {
+private fun CpuDetailCardContent(cpuModel: String, samples: List<CpuSample>, modifier: Modifier = Modifier) {
     Card(modifier = modifier.fillMaxWidth()) {
         Column {
-            SystemCpuRow(systemCpuPercent = samples.lastOrNull()?.systemCpuPercent)
+            CpuModelRow(cpuModel = cpuModel)
             HorizontalDivider()
             CoreFrequencyGrid(samples = samples)
         }
@@ -48,21 +56,24 @@ private fun CpuDetailCardContent(samples: List<CpuSample>, modifier: Modifier = 
 }
 
 @Composable
-private fun SystemCpuRow(systemCpuPercent: Float?) {
+private fun CpuModelRow(cpuModel: String) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "整机 CPU 占用",
+            text = "CPU 型号",
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = systemCpuPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "不可用",
+            text = cpuModel,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -166,7 +177,7 @@ private fun previewSamples(): List<CpuSample> {
 private fun CpuDetailCardPreview() {
     HareTheme {
         Box(modifier = Modifier.padding(16.dp)) {
-            CpuDetailCardContent(samples = previewSamples())
+            CpuDetailCardContent(cpuModel = "Qualcomm SM8550", samples = previewSamples())
         }
     }
 }

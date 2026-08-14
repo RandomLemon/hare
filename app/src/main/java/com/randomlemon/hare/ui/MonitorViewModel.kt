@@ -24,10 +24,10 @@ internal const val MAX_SAMPLES = 20
  */
 class MonitorViewModel : ViewModel() {
 
-    private val _cpuSamples = MutableStateFlow<List<CpuSample>>(emptyList())
+    private val _cpuSamples = MutableStateFlow(emptyCpuHistory())
     val cpuSamples: StateFlow<List<CpuSample>> = _cpuSamples.asStateFlow()
 
-    private val _gpuSamples = MutableStateFlow<List<GpuSample>>(emptyList())
+    private val _gpuSamples = MutableStateFlow(emptyGpuHistory())
     val gpuSamples: StateFlow<List<GpuSample>> = _gpuSamples.asStateFlow()
 
     init {
@@ -43,5 +43,26 @@ class MonitorViewModel : ViewModel() {
                 delay(SAMPLE_INTERVAL_MS)
             }
         }
+    }
+
+    /**
+     * 冷启动占位：以 0 占用样本铺满整个历史窗口，折线图横坐标从第一帧起就是满刻度，
+     * 真实采样从右端滑入，不会出现样本少时曲线拉伸、随后逐步压缩的效果。
+     * 占位样本无核心列表（[CpuSample.coreFrequenciesKHz] 为空），核心表格在首个真实采样到达前不渲染。
+     */
+    private fun emptyCpuHistory(): List<CpuSample> = List(MAX_SAMPLES) {
+        CpuSample(
+            systemCpuPercent = 0f,
+            coreUsagePercent = null,
+            coreFrequenciesKHz = emptyList(),
+            loadAverage1m = null,
+            loadAverage5m = null,
+            loadAverage15m = null,
+        )
+    }
+
+    /** 冷启动占位：同上，GPU 占用 0、频率「不可用」。 */
+    private fun emptyGpuHistory(): List<GpuSample> = List(MAX_SAMPLES) {
+        GpuSample(gpuFrequencyHz = null, gpuUsagePercent = null)
     }
 }

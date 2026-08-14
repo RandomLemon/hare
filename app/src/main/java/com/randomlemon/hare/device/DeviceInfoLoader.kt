@@ -32,6 +32,9 @@ object DeviceInfoLoader {
         )
     }
 
+    /** 仅加载 CPU 型号（IO 线程）；CPU 卡片复用，避免读取无关字段。 */
+    suspend fun loadCpuModel(): String = withContext(Dispatchers.IO) { readCpuModel() }
+
     /** 仅加载显卡型号（IO 线程）；GPU 卡片复用，避免读取无关字段。 */
     suspend fun loadGpuModel(): String = withContext(Dispatchers.IO) { readGpuModel() }
 
