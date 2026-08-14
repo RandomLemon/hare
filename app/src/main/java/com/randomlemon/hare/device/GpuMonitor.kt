@@ -69,13 +69,4 @@ object GpuMonitor {
 
     private fun isGpuDevfreq(name: String): Boolean =
         name.contains("gpu", ignoreCase = true) || name.contains("mali", ignoreCase = true)
-
-    /** 普通读取，SELinux 拒绝时以 root 重读；两者均失败返回 null。 */
-    private fun readSysfs(path: String): String? {
-        val direct = runCatching { File(path).readText().trim() }.getOrNull()
-            ?.takeIf { it.isNotEmpty() }
-        if (direct != null) return direct
-        if (!RootExec.isAvailable()) return null
-        return RootExec.exec("cat $path")?.trim()?.takeIf { it.isNotEmpty() }
-    }
 }

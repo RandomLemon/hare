@@ -49,6 +49,7 @@ fun MainScreen(
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
     // 采样历史由 ViewModel 持有：Activity 重建与底部页签切换均不丢失。
     val cpuSamples by monitorViewModel.cpuSamples.collectAsStateWithLifecycle()
+    val memorySamples by monitorViewModel.memorySamples.collectAsStateWithLifecycle()
     val gpuSamples by monitorViewModel.gpuSamples.collectAsStateWithLifecycle()
 
     Scaffold(
@@ -65,6 +66,7 @@ fun MainScreen(
             ) {
                 DeviceInfoCard()
                 CpuDetailCard(samples = cpuSamples)
+                MemoryDetailCard(samples = memorySamples)
                 GpuDetailCard(samples = gpuSamples)
             }
             else -> PlaceholderScreen(tab = selectedTab, modifier = Modifier.padding(innerPadding))

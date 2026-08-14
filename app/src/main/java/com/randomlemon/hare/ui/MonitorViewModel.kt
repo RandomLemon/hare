@@ -6,21 +6,23 @@ import com.randomlemon.hare.device.CpuMonitor
 import com.randomlemon.hare.device.CpuSample
 import com.randomlemon.hare.device.GpuMonitor
 import com.randomlemon.hare.device.GpuSample
+import com.randomlemon.hare.device.MemoryMonitor
+import com.randomlemon.hare.device.MemorySample
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** 采样间隔与历史窗口长度（约 20 秒），CPU/GPU 共用。 */
+/** 采样间隔与历史窗口长度（约 20 秒），CPU/GPU/内存共用。 */
 internal const val SAMPLE_INTERVAL_MS = 1_000L
 internal const val MAX_SAMPLES = 20
 
 /**
- * 首页 CPU/GPU 采样历史的宿主。
+ * 首页 CPU/GPU/内存采样历史的宿主。
  *
  * 采样循环运行在 [viewModelScope]：ViewModel 在 Activity 重建（旋转等）时存活，
- * 折线图数据跨重建保留；切换底部页签只影响组合，不中断采样，返回首页时历史连续。
+ * 数据跨重建保留；切换底部页签只影响组合，不中断采样，返回首页时数据连续。
  */
 class MonitorViewModel : ViewModel() {
 
@@ -29,6 +31,9 @@ class MonitorViewModel : ViewModel() {
 
     private val _gpuSamples = MutableStateFlow(emptyGpuHistory())
     val gpuSamples: StateFlow<List<GpuSample>> = _gpuSamples.asStateFlow()
+
+    private val _memorySamples = MutableStateFlow(emptyMemoryHistory())
+    val memorySamples: StateFlow<List<MemorySample>> = _memorySamples.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -40,6 +45,13 @@ class MonitorViewModel : ViewModel() {
         viewModelScope.launch {
             while (true) {
                 _gpuSamples.value = (_gpuSamples.value + GpuMonitor.sample()).takeLast(MAX_SAMPLES)
+                delay(SAMPLE_INTERVAL_MS)
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                _memorySamples.value =
+                    (_memorySamples.value + MemoryMonitor.sample()).takeLast(MAX_SAMPLES)
                 delay(SAMPLE_INTERVAL_MS)
             }
         }
@@ -64,5 +76,17 @@ class MonitorViewModel : ViewModel() {
     /** 冷启动占位：同上，GPU 占用 0、频率「不可用」。 */
     private fun emptyGpuHistory(): List<GpuSample> = List(MAX_SAMPLES) {
         GpuSample(gpuFrequencyHz = null, gpuUsagePercent = null)
+    }
+
+    /** 冷启动占位：内存占用 0 铺满窗口；ZRAM/Swap 未知时对应行在首个真实采样到达前不显示。 */
+    private fun emptyMemoryHistory(): List<MemorySample> = List(MAX_SAMPLES) {
+        MemorySample(
+            totalBytes = null,
+            usedPercent = 0f,
+            zramUsedBytes = null,
+            zramCapacityBytes = null,
+            swapUsedBytes = null,
+            swapTotalBytes = null,
+        )
     }
 }
