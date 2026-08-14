@@ -32,6 +32,9 @@ object DeviceInfoLoader {
         )
     }
 
+    /** 仅加载显卡型号（IO 线程）；GPU 卡片复用，避免读取无关字段。 */
+    suspend fun loadGpuModel(): String = withContext(Dispatchers.IO) { readGpuModel() }
+
     private fun readPhoneModel(): String {
         val manufacturer = Build.MANUFACTURER?.takeIf { it.isNotBlank() }
         val model = Build.MODEL?.takeIf { it.isNotBlank() }

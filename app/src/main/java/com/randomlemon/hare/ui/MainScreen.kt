@@ -57,6 +57,7 @@ fun MainScreen(initialTab: MainTab = MainTab.Home) {
             ) {
                 DeviceInfoCard()
                 CpuDetailCard()
+                GpuDetailCard()
             }
             else -> PlaceholderScreen(tab = selectedTab, modifier = Modifier.padding(innerPadding))
         }

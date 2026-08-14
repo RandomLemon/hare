@@ -2,8 +2,6 @@ package com.randomlemon.hare.device
 
 import android.os.SystemClock
 import java.io.File
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -21,18 +19,11 @@ import kotlinx.coroutines.withContext
  * 约定：
  * - [sample] 在 IO 线程执行；占用基于相邻两次采样差值，来源可读但首次调用无历史差值时以 0% 占位，
  *   来源不可用（如模拟器无 cpuidle）时返回 null，UI 同样显示 0% 占位；
- * - 启动可用 [isRootAvailable] 探测 su 权限是否可用（与采样共用缓存与探测逻辑）；
+ * - 启动可用 [isRootAvailable] 探测 su 权限是否可用（探测缓存见 [RootExec]，与 GPU 采样共用）；
  * - root 不可用或任一来源读取失败时对应字段回退（占用 null / 负载 null / 频率 0），不抛异常；
  * - 采样间隔由调用方决定（UI 侧控制刷新节奏）。
  */
 object CpuMonitor {
-
-    /** root 探测缓存时长：负结果也缓存，避免无 root 设备每秒重复拉起 su。 */
-    private const val ROOT_PROBE_INTERVAL_MS = 10_000L
-
-    /** root（su）可用性缓存；su 授予状态运行期可能变化，故周期性重探。 */
-    @Volatile private var lastRootProbeMs: Long = 0L
-    @Volatile private var lastRootAvailable: Boolean = false
 
     /** 各核心 cpuidle 空闲驻留时间（ns），顺序对应 CPU0..N（无 root 回退路径用）。 */
     @Volatile private var lastIdleNs: List<Long>? = null
@@ -47,8 +38,8 @@ object CpuMonitor {
     /** 读取一次 CPU 采样（IO 线程）。 */
     suspend fun sample(): CpuSample = withContext(Dispatchers.IO) { readSample() }
 
-    /** 启动探测：su 权限是否可用（IO 线程执行；结果缓存 [ROOT_PROBE_INTERVAL_MS]，与采样共用）。 */
-    suspend fun isRootAvailable(): Boolean = withContext(Dispatchers.IO) { rootAvailable() }
+    /** 启动探测：su 权限是否可用（IO 线程执行；结果缓存 [RootExec.ROOT_PROBE_INTERVAL_MS]，与采样共用）。 */
+    suspend fun isRootAvailable(): Boolean = withContext(Dispatchers.IO) { RootExec.isAvailable() }
 
     @Synchronized
     private fun readSample(): CpuSample {
@@ -58,7 +49,7 @@ object CpuMonitor {
 
         var systemCpuPercent: Float? = null
         var coreUsagePercent: List<Float>? = null
-        if (rootAvailable()) {
+        if (RootExec.isAvailable()) {
             val jiffies = readProcStatJiffies()
             val prev = lastJiffies
             lastJiffies = jiffies
@@ -110,34 +101,9 @@ object CpuMonitor {
         )
     }
 
-    /** su 是否可用（每 [ROOT_PROBE_INTERVAL_MS] 重探一次；stderr 横幅不影响判定）。 */
-    private fun rootAvailable(): Boolean {
-        val now = SystemClock.uptimeMillis()
-        if (now - lastRootProbeMs < ROOT_PROBE_INTERVAL_MS) return lastRootAvailable
-        lastRootProbeMs = now
-        lastRootAvailable = execRoot("id -u")?.lineSequence()?.any { it.trim() == "0" } == true
-        return lastRootAvailable
-    }
-
-    /** 以 root 执行单条命令并返回 stdout；su 缺失/拒绝/失败返回 null。 */
-    private fun execRoot(command: String): String? {
-        val process = try {
-            ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
-        } catch (e: IOException) {
-            return null
-        }
-        return try {
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            if (!process.waitFor(3, TimeUnit.SECONDS)) process.destroyForcibly()
-            output
-        } catch (e: IOException) {
-            null
-        }
-    }
-
     /** 读取并解析 /proc/stat 为聚合行 + 各在线核心 jiffies；失败返回 null。 */
     private fun readProcStatJiffies(): ProcStat? {
-        val text = execRoot("cat /proc/stat") ?: return null
+        val text = RootExec.exec("cat /proc/stat") ?: return null
         var aggregate: CpuJiffies? = null
         val byCore = mutableMapOf<Int, CpuJiffies>()
         for (line in text.lineSequence()) {
@@ -177,8 +143,8 @@ object CpuMonitor {
 
     /** 系统负载（1/5/15 分钟），仅 root 可读 /proc/loadavg；失败返回 null。 */
     private fun readLoadAverages(): Triple<Float, Float, Float>? {
-        if (!rootAvailable()) return null
-        val text = execRoot("cat /proc/loadavg") ?: return null
+        if (!RootExec.isAvailable()) return null
+        val text = RootExec.exec("cat /proc/loadavg") ?: return null
         val line = text.lineSequence().firstOrNull { l ->
             val f = l.trim().split(whitespace).filter { it.isNotEmpty() }
             f.size >= 4 && f.take(3).all { it.toFloatOrNull() != null } && f[3].contains('/')

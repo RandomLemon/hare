@@ -166,9 +166,9 @@ private fun CoreSparklineCell(
     }
 }
 
-/** 0..[maxValue] 刻度的折线图；maxValue 为 0 时绘制在底部。 */
+/** 0..[maxValue] 刻度的折线图；maxValue 为 0 时绘制在底部。CPU/GPU 卡片共用。 */
 @Composable
-private fun Sparkline(series: List<Float>, maxValue: Float, modifier: Modifier = Modifier) {
+internal fun Sparkline(series: List<Float>, maxValue: Float, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.primary
     Canvas(modifier = modifier) {
         if (series.size < 2) return@Canvas
