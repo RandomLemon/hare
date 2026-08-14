@@ -13,7 +13,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -23,28 +22,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.randomlemon.hare.device.DeviceInfoLoader
-import com.randomlemon.hare.device.GpuMonitor
 import com.randomlemon.hare.device.GpuSample
 import com.randomlemon.hare.ui.theme.HareTheme
 import java.util.Locale
 import kotlin.math.sin
-import kotlinx.coroutines.delay
-
-/** 采样间隔与历史窗口长度（约 20 秒），与 CPU 卡片一致。 */
-private const val SAMPLE_INTERVAL_MS = 1_000L
-private const val MAX_SAMPLES = 20
-
-/**
- * 常驻 GPU 采样历史。挂在首页所在层（[MainScreen]），切换底部页签不销毁，
- * 返回首页时折线图数据保留并持续滚动。
- */
-@Composable
-fun rememberGpuSamples(): State<List<GpuSample>> = produceState(initialValue = emptyList()) {
-    while (true) {
-        value = (value + GpuMonitor.sample()).takeLast(MAX_SAMPLES)
-        delay(SAMPLE_INTERVAL_MS)
-    }
-}
 
 /** GPU 详情卡片：首行 GPU 名称与当前频率，下方 GPU 占用率折线图（0..100）。 */
 @Composable

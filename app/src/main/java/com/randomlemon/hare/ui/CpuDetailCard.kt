@@ -13,9 +13,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
@@ -25,33 +22,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.randomlemon.hare.device.CpuMonitor
 import com.randomlemon.hare.device.CpuSample
 import com.randomlemon.hare.ui.theme.HareTheme
 import java.util.Locale
 import kotlin.math.sin
-import kotlinx.coroutines.delay
-
-/** 采样间隔与历史窗口长度（约 20 秒）。 */
-private const val SAMPLE_INTERVAL_MS = 1_000L
-private const val MAX_SAMPLES = 20
 
 /** 表格每行最多显示的核心数。 */
 private const val MAX_CORES_PER_ROW = 4
 
-/**
- * 常驻 CPU 采样历史。挂在首页所在层（[MainScreen]），切换底部页签不销毁，
- * 返回首页时折线图数据保留并持续滚动。
- */
-@Composable
-fun rememberCpuSamples(): State<List<CpuSample>> = produceState(initialValue = emptyList()) {
-    while (true) {
-        value = (value + CpuMonitor.sample()).takeLast(MAX_SAMPLES)
-        delay(SAMPLE_INTERVAL_MS)
-    }
-}
-
-/** CPU 详情卡片：首行整机 CPU 占用，次行系统负载（1/5/15 分钟，root 直读），下方表格内为每个核心的占用折线图（每行至多 4 核）。 */
+/** CPU 详情卡片：首行整机 CPU 占用，下方表格内为每个核心的占用折线图（每行至多 4 核）。 */
 @Composable
 fun CpuDetailCard(samples: List<CpuSample>, modifier: Modifier = Modifier) {
     CpuDetailCardContent(samples = samples, modifier = modifier)
@@ -62,12 +41,6 @@ private fun CpuDetailCardContent(samples: List<CpuSample>, modifier: Modifier = 
     Card(modifier = modifier.fillMaxWidth()) {
         Column {
             SystemCpuRow(systemCpuPercent = samples.lastOrNull()?.systemCpuPercent)
-            HorizontalDivider()
-            SystemLoadRow(
-                loadAverage1m = samples.lastOrNull()?.loadAverage1m,
-                loadAverage5m = samples.lastOrNull()?.loadAverage5m,
-                loadAverage15m = samples.lastOrNull()?.loadAverage15m,
-            )
             HorizontalDivider()
             CoreFrequencyGrid(samples = samples)
         }
@@ -88,32 +61,6 @@ private fun SystemCpuRow(systemCpuPercent: Float?) {
         )
         Text(
             text = systemCpuPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "不可用",
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}
-
-@Composable
-private fun SystemLoadRow(loadAverage1m: Float?, loadAverage5m: Float?, loadAverage15m: Float?) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "系统负载（1/5/15 分钟）",
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = if (loadAverage1m != null && loadAverage5m != null && loadAverage15m != null) {
-                String.format(
-                    Locale.US, "%.2f / %.2f / %.2f", loadAverage1m, loadAverage5m, loadAverage15m,
-                )
-            } else {
-                "不可用"
-            },
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
         )

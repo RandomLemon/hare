@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.randomlemon.hare.ui.theme.HareTheme
 
 /** 底部导航的四个页签，当前均为占位内容。 */
@@ -40,11 +42,14 @@ enum class MainTab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun MainScreen(initialTab: MainTab = MainTab.Home) {
+fun MainScreen(
+    initialTab: MainTab = MainTab.Home,
+    monitorViewModel: MonitorViewModel = viewModel(),
+) {
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
-    // 采样历史挂在页签切换之上：底部导航切换不会销毁，首页折线图数据持续保留。
-    val cpuSamples by rememberCpuSamples()
-    val gpuSamples by rememberGpuSamples()
+    // 采样历史由 ViewModel 持有：Activity 重建与底部页签切换均不丢失。
+    val cpuSamples by monitorViewModel.cpuSamples.collectAsStateWithLifecycle()
+    val gpuSamples by monitorViewModel.gpuSamples.collectAsStateWithLifecycle()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -98,7 +103,7 @@ private fun PlaceholderScreen(tab: MainTab, modifier: Modifier = Modifier) {
 @Composable
 fun MainScreenPreviewHome() {
     HareTheme {
-        MainScreen(initialTab = MainTab.Home)
+        MainScreen(initialTab = MainTab.Home, monitorViewModel = MonitorViewModel())
     }
 }
 
@@ -106,7 +111,7 @@ fun MainScreenPreviewHome() {
 @Composable
 fun MainScreenPreviewFavorites() {
     HareTheme {
-        MainScreen(initialTab = MainTab.Favorites)
+        MainScreen(initialTab = MainTab.Favorites, monitorViewModel = MonitorViewModel())
     }
 }
 
@@ -114,7 +119,7 @@ fun MainScreenPreviewFavorites() {
 @Composable
 fun MainScreenPreviewMessages() {
     HareTheme {
-        MainScreen(initialTab = MainTab.Messages)
+        MainScreen(initialTab = MainTab.Messages, monitorViewModel = MonitorViewModel())
     }
 }
 
@@ -122,6 +127,6 @@ fun MainScreenPreviewMessages() {
 @Composable
 fun MainScreenPreviewProfile() {
     HareTheme {
-        MainScreen(initialTab = MainTab.Profile)
+        MainScreen(initialTab = MainTab.Profile, monitorViewModel = MonitorViewModel())
     }
 }
