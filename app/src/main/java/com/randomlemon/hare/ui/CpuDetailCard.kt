@@ -13,6 +13,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -38,15 +39,21 @@ private const val MAX_SAMPLES = 20
 /** 表格每行最多显示的核心数。 */
 private const val MAX_CORES_PER_ROW = 4
 
+/**
+ * 常驻 CPU 采样历史。挂在首页所在层（[MainScreen]），切换底部页签不销毁，
+ * 返回首页时折线图数据保留并持续滚动。
+ */
+@Composable
+fun rememberCpuSamples(): State<List<CpuSample>> = produceState(initialValue = emptyList()) {
+    while (true) {
+        value = (value + CpuMonitor.sample()).takeLast(MAX_SAMPLES)
+        delay(SAMPLE_INTERVAL_MS)
+    }
+}
+
 /** CPU 详情卡片：首行整机 CPU 占用，次行系统负载（1/5/15 分钟，root 直读），下方表格内为每个核心的占用折线图（每行至多 4 核）。 */
 @Composable
-fun CpuDetailCard(modifier: Modifier = Modifier) {
-    val samples by produceState<List<CpuSample>>(initialValue = emptyList()) {
-        while (true) {
-            value = (value + CpuMonitor.sample()).takeLast(MAX_SAMPLES)
-            delay(SAMPLE_INTERVAL_MS)
-        }
-    }
+fun CpuDetailCard(samples: List<CpuSample>, modifier: Modifier = Modifier) {
     CpuDetailCardContent(samples = samples, modifier = modifier)
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -33,17 +34,23 @@ import kotlinx.coroutines.delay
 private const val SAMPLE_INTERVAL_MS = 1_000L
 private const val MAX_SAMPLES = 20
 
+/**
+ * 常驻 GPU 采样历史。挂在首页所在层（[MainScreen]），切换底部页签不销毁，
+ * 返回首页时折线图数据保留并持续滚动。
+ */
+@Composable
+fun rememberGpuSamples(): State<List<GpuSample>> = produceState(initialValue = emptyList()) {
+    while (true) {
+        value = (value + GpuMonitor.sample()).takeLast(MAX_SAMPLES)
+        delay(SAMPLE_INTERVAL_MS)
+    }
+}
+
 /** GPU 详情卡片：首行 GPU 名称与当前频率，下方 GPU 占用率折线图（0..100）。 */
 @Composable
-fun GpuDetailCard(modifier: Modifier = Modifier) {
+fun GpuDetailCard(samples: List<GpuSample>, modifier: Modifier = Modifier) {
     val gpuModel by produceState(initialValue = "加载中") {
         value = DeviceInfoLoader.loadGpuModel()
-    }
-    val samples by produceState<List<GpuSample>>(initialValue = emptyList()) {
-        while (true) {
-            value = (value + GpuMonitor.sample()).takeLast(MAX_SAMPLES)
-            delay(SAMPLE_INTERVAL_MS)
-        }
     }
     GpuDetailCardContent(gpuModel = gpuModel, samples = samples, modifier = modifier)
 }

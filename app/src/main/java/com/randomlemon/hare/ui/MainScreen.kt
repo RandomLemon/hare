@@ -42,6 +42,9 @@ enum class MainTab(val label: String, val icon: ImageVector) {
 @Composable
 fun MainScreen(initialTab: MainTab = MainTab.Home) {
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
+    // 采样历史挂在页签切换之上：底部导航切换不会销毁，首页折线图数据持续保留。
+    val cpuSamples by rememberCpuSamples()
+    val gpuSamples by rememberGpuSamples()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -56,8 +59,8 @@ fun MainScreen(initialTab: MainTab = MainTab.Home) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 DeviceInfoCard()
-                CpuDetailCard()
-                GpuDetailCard()
+                CpuDetailCard(samples = cpuSamples)
+                GpuDetailCard(samples = gpuSamples)
             }
             else -> PlaceholderScreen(tab = selectedTab, modifier = Modifier.padding(innerPadding))
         }
