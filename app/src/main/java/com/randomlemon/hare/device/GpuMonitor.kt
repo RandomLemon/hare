@@ -32,11 +32,11 @@ object GpuMonitor {
 
     /** 优先 KGSL gpuclk（Hz），回退 devfreq 下 GPU 设备的 cur_freq（Hz）。 */
     private fun readFrequencyHz(): Long? =
-        readSysfs(KGSL_GPUCLK)?.toLongOrNull() ?: readDevfreqFrequencyHz()
+        readFileWithRoot(KGSL_GPUCLK)?.toLongOrNull() ?: readDevfreqFrequencyHz()
 
     /** 优先 KGSL gpu_busy_percentage，回退 Mali gpu_busy；两者均为百分比。 */
     private fun readUsagePercent(): Float? =
-        parsePercent(readSysfs(KGSL_BUSY)) ?: parsePercent(readSysfs(MALI_BUSY))
+        parsePercent(readFileWithRoot(KGSL_BUSY)) ?: parsePercent(readFileWithRoot(MALI_BUSY))
 
     /** "23 %" / "23" → 23f；空值或解析失败返回 null。 */
     private fun parsePercent(raw: String?): Float? {
@@ -52,7 +52,7 @@ object GpuMonitor {
         }.getOrNull()
         if (!candidates.isNullOrEmpty()) {
             for (dir in candidates) {
-                readSysfs("${dir.absolutePath}/cur_freq")?.toLongOrNull()?.let { return it }
+                readFileWithRoot("${dir.absolutePath}/cur_freq")?.toLongOrNull()?.let { return it }
             }
             return null
         }
