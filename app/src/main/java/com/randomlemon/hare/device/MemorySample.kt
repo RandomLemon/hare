@@ -3,7 +3,7 @@ package com.randomlemon.hare.device
 /**
  * 一次内存采样：
  * - [totalBytes]：物理内存总量（字节）；
- * - [usedPercent]：内存占用（0..100），(总量 - 可用) / 总量；
+ * - [usedBytes]：内存已用（字节），总量 - 可用；
  * - [zramUsedBytes]/[zramCapacityBytes]：ZRAM 已压缩占用与容量（字节）；无 ZRAM 设备时为 null；
  * - [swapUsedBytes]/[swapTotalBytes]：Swap 已用与总量（字节）；无交换分区时为 null。
  *
@@ -11,7 +11,7 @@ package com.randomlemon.hare.device
  */
 data class MemorySample(
     val totalBytes: Long?,
-    val usedPercent: Float?,
+    val usedBytes: Long?,
     val zramUsedBytes: Long?,
     val zramCapacityBytes: Long?,
     val swapUsedBytes: Long?,

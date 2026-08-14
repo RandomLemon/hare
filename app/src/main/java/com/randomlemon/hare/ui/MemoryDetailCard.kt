@@ -39,14 +39,29 @@ private fun MemoryDetailCardContent(samples: List<MemorySample>, modifier: Modif
         Column {
             MemorySizeRow(totalBytes = last?.totalBytes)
             HorizontalDivider()
-            UsageProgressRow(label = "内存占用", usedFraction = last?.usedPercent?.let { it / 100f })
-            zramFraction(last)?.let {
+            UsageProgressRow(
+                label = "内存占用",
+                usedBytes = last?.usedBytes,
+                totalBytes = last?.totalBytes,
+                usedFraction = fraction(last?.usedBytes, last?.totalBytes),
+            )
+            zramUsage(last)?.let { (used, capacity) ->
                 HorizontalDivider()
-                UsageProgressRow(label = "ZRAM 占用", usedFraction = it)
+                UsageProgressRow(
+                    label = "ZRAM 占用",
+                    usedBytes = used,
+                    totalBytes = capacity,
+                    usedFraction = fraction(used, capacity),
+                )
             }
-            swapFraction(last)?.let {
+            swapUsage(last)?.let { (used, total) ->
                 HorizontalDivider()
-                UsageProgressRow(label = "Swap 占用", usedFraction = it)
+                UsageProgressRow(
+                    label = "Swap 占用",
+                    usedBytes = used,
+                    totalBytes = total,
+                    usedFraction = fraction(used, total),
+                )
             }
         }
     }
@@ -72,9 +87,9 @@ private fun MemorySizeRow(totalBytes: Long?) {
     }
 }
 
-/** 标签 + 当前百分比 + 进度条；来源不可用时显示 0% 占位（与 CPU/GPU 卡片一致）。 */
+/** 标签 + 「已用 / 总量」文本 + 进度条；来源不可用时显示「不可用」。 */
 @Composable
-private fun UsageProgressRow(label: String, usedFraction: Float?) {
+private fun UsageProgressRow(label: String, usedBytes: Long?, totalBytes: Long?, usedFraction: Float?) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -84,7 +99,7 @@ private fun UsageProgressRow(label: String, usedFraction: Float?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = usedFraction?.let { String.format(Locale.US, "%.1f%%", it * 100f) } ?: "0.0%",
+                text = formatUsage(usedBytes, totalBytes),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
             )
@@ -97,20 +112,32 @@ private fun UsageProgressRow(label: String, usedFraction: Float?) {
     }
 }
 
-/** ZRAM 占用比例；无 ZRAM 设备或不可读返回 null（不显示该行）。 */
-private fun zramFraction(last: MemorySample?): Float? {
+/** ZRAM 已用与容量（字节）；无 ZRAM 设备或不可读返回 null（不显示该行）。 */
+private fun zramUsage(last: MemorySample?): Pair<Long, Long>? {
     val used = last?.zramUsedBytes ?: return null
-    val capacity = last.zramCapacityBytes ?: return null
+    val capacity = last?.zramCapacityBytes ?: return null
     if (capacity <= 0L) return null
-    return (used.toFloat() / capacity).coerceIn(0f, 1f)
+    return used to capacity
 }
 
-/** Swap 占用比例；无交换分区或不可读返回 null（不显示该行）。 */
-private fun swapFraction(last: MemorySample?): Float? {
+/** Swap 已用与总量（字节）；无交换分区或不可读返回 null（不显示该行）。 */
+private fun swapUsage(last: MemorySample?): Pair<Long, Long>? {
     val used = last?.swapUsedBytes ?: return null
-    val total = last.swapTotalBytes ?: return null
+    val total = last?.swapTotalBytes ?: return null
     if (total <= 0L) return null
-    return (used.toFloat() / total).coerceIn(0f, 1f)
+    return used to total
+}
+
+/** 已用/总量比例（0..1）；任一不可用返回 null。 */
+private fun fraction(usedBytes: Long?, totalBytes: Long?): Float? {
+    if (usedBytes == null || totalBytes == null || totalBytes <= 0L) return null
+    return (usedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+}
+
+/** "8.4 GB / 12.0 GB"；任一不可用显示「不可用」。 */
+private fun formatUsage(usedBytes: Long?, totalBytes: Long?): String {
+    if (usedBytes == null || totalBytes == null || totalBytes <= 0L) return "不可用"
+    return "${formatBytes(usedBytes)} / ${formatBytes(totalBytes)}"
 }
 
 /** 字节 → "12.0 GB"；不可用显示「不可用」。 */
@@ -119,12 +146,12 @@ private fun formatBytes(bytes: Long?): String {
     return String.format(Locale.US, "%.1f GB", bytes / 1_073_741_824.0)
 }
 
-/** 预览用静态数据：12 GB 内存、ZRAM 6 GB、Swap 4 GB，占用确定性波动。 */
+/** 预览用静态数据：12 GB 内存（已用约 9 GB）、ZRAM 6 GB、Swap 4 GB，占用确定性波动。 */
 private fun previewSamples(): List<MemorySample> =
     List(MAX_SAMPLES) { s ->
         MemorySample(
             totalBytes = 12L * 1_073_741_824L,
-            usedPercent = (55f + 15f * sin(s / 3f)).coerceIn(0f, 100f),
+            usedBytes = (9L * 1_073_741_824L * (0.6f + 0.2f * sin(s / 3f)).coerceIn(0f, 1f)).toLong(),
             zramUsedBytes = (2L * 1_073_741_824L * (0.4f + 0.1f * sin(s / 4f)).coerceIn(0f, 1f)).toLong(),
             zramCapacityBytes = 6L * 1_073_741_824L,
             swapUsedBytes = (2L * 1_073_741_824L * (0.5f + 0.2f * sin(s / 5f)).coerceIn(0f, 1f)).toLong(),

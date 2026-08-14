@@ -78,11 +78,11 @@ class MonitorViewModel : ViewModel() {
         GpuSample(gpuFrequencyHz = null, gpuUsagePercent = null)
     }
 
-    /** 冷启动占位：内存占用 0 铺满窗口；ZRAM/Swap 未知时对应行在首个真实采样到达前不显示。 */
+    /** 冷启动占位：字段未知，首个真实采样到达前显示「不可用」/ 不显示对应行。 */
     private fun emptyMemoryHistory(): List<MemorySample> = List(MAX_SAMPLES) {
         MemorySample(
             totalBytes = null,
-            usedPercent = 0f,
+            usedBytes = null,
             zramUsedBytes = null,
             zramCapacityBytes = null,
             swapUsedBytes = null,

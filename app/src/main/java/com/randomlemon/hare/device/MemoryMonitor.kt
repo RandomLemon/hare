@@ -33,8 +33,8 @@ object MemoryMonitor {
         val zram = readZram()
         return MemorySample(
             totalBytes = totalKb?.times(KIB),
-            usedPercent = if (totalKb != null && totalKb > 0L && availableKb != null) {
-                (100f - availableKb * 100f / totalKb).coerceIn(0f, 100f)
+            usedBytes = if (totalKb != null && availableKb != null) {
+                (totalKb - availableKb).coerceAtLeast(0L) * KIB
             } else {
                 null
             },
