@@ -32,7 +32,7 @@ func (m *Model) runCommand(text string) tea.Cmd {
 	word, arg := splitCommand(text)
 	switch word {
 	case "/help":
-		m.notices = append(m.notices, "Commands: /help /new /resume /tree /compact /model [name] /quit\nKeys: enter send, ctrl+j newline, ctrl+o expand tools, pgup/pgdn scroll, esc abort/cancel, ctrl+c quit")
+		m.notices = append(m.notices, "Commands: /help /new /resume /tree /compact /model [name] /provider [name] /quit\nKeys: enter send, ctrl+j newline, ctrl+o expand tools, pgup/pgdn scroll, esc abort/cancel, ctrl+c quit")
 
 	case "/new":
 		id, err := m.agent.NewSession()
@@ -131,6 +131,24 @@ func (m *Model) runCommand(text string) tea.Cmd {
 			m.notices = append(m.notices, "model: "+m.agent.Model())
 		} else {
 			m.agent.SetModel(arg)
+		}
+
+	case "/provider":
+		if arg == "" {
+			cur := m.agent.Provider()
+			if cur == "" {
+				cur = "none"
+			}
+			names := m.agent.ProviderNames()
+			if len(names) == 0 {
+				m.notices = append(m.notices, "provider: "+cur+" (no providers configured)")
+			} else {
+				m.notices = append(m.notices, fmt.Sprintf("provider: %s (available: %s)", cur, strings.Join(names, ", ")))
+			}
+		} else {
+			if err := m.agent.SetProvider(arg); err != nil {
+				m.notices = append(m.notices, "error: "+err.Error())
+			}
 		}
 
 	case "/quit":

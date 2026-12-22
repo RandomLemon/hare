@@ -6,6 +6,7 @@ require (
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
+	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (

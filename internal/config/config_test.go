@@ -14,11 +14,12 @@ func TestParseFlagPrecedence(t *testing.T) {
 	t.Setenv("OPENAI_BASE_URL", "http://openai/v1/")
 	t.Setenv("OPENAI_API_KEY", "openai-key")
 	env := map[string]string{
-		"HARE_MODEL":     "env-model",
-		"HARE_BASE_URL":  "http://env/v1/",
-		"HARE_API_KEY":   "hare-key",
-		"OPENAI_API_KEY": "openai-key",
-		"HARE_DATA_DIR":  "/env/data",
+		"HARE_CONFIG_DIR": t.TempDir(),
+		"HARE_MODEL":      "env-model",
+		"HARE_BASE_URL":   "http://env/v1/",
+		"HARE_API_KEY":    "hare-key",
+		"OPENAI_API_KEY":  "openai-key",
+		"HARE_DATA_DIR":   "/env/data",
 	}
 	cfg, err := Parse([]string{
 		"--model", "flag-model",
@@ -57,10 +58,11 @@ func TestParseFlagPrecedence(t *testing.T) {
 
 func TestParseEnvPrecedenceOverDefaults(t *testing.T) {
 	env := map[string]string{
-		"HARE_MODEL":    "env-model",
-		"HARE_BASE_URL": "http://env/v1/",
-		"HARE_API_KEY":  "hare-key",
-		"HARE_DATA_DIR": "/env/data",
+		"HARE_CONFIG_DIR": t.TempDir(),
+		"HARE_MODEL":      "env-model",
+		"HARE_BASE_URL":   "http://env/v1/",
+		"HARE_API_KEY":    "hare-key",
+		"HARE_DATA_DIR":   "/env/data",
 	}
 	cfg, err := Parse(nil, mapGetenv(env))
 	if err != nil {
@@ -76,6 +78,7 @@ func TestParseEnvPrecedenceOverDefaults(t *testing.T) {
 
 func TestParseOpenAIFallbacks(t *testing.T) {
 	env := map[string]string{
+		"HARE_CONFIG_DIR": t.TempDir(),
 		"HARE_MODEL":      "m",
 		"OPENAI_BASE_URL": "http://openai/v1/",
 		"OPENAI_API_KEY":  "openai-key",
@@ -97,7 +100,7 @@ func TestParseBuiltInDefaults(t *testing.T) {
 	if err != nil {
 		t.Skipf("no home dir: %v", err)
 	}
-	cfg, err := Parse([]string{"--model", "m"}, mapGetenv(map[string]string{}))
+	cfg, err := Parse([]string{"--model", "m"}, mapGetenv(map[string]string{"HARE_CONFIG_DIR": t.TempDir()}))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -117,7 +120,8 @@ func TestParseContinueFlags(t *testing.T) {
 		{"--model", "m", "-c"},
 		{"--model", "m", "--continue"},
 	} {
-		cfg, err := Parse(args, mapGetenv(nil))
+		env := map[string]string{"HARE_CONFIG_DIR": t.TempDir()}
+		cfg, err := Parse(args, mapGetenv(env))
 		if err != nil {
 			t.Fatalf("Parse(%v): %v", args, err)
 		}
@@ -162,7 +166,11 @@ func TestParseValidationErrors(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Parse(tc.args, mapGetenv(tc.env))
+			env := map[string]string{"HARE_CONFIG_DIR": t.TempDir()}
+			for k, v := range tc.env {
+				env[k] = v
+			}
+			_, err := Parse(tc.args, mapGetenv(env))
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
@@ -171,7 +179,7 @@ func TestParseValidationErrors(t *testing.T) {
 }
 
 func TestParseUnknownFlag(t *testing.T) {
-	if _, err := Parse([]string{"--nope"}, mapGetenv(nil)); err == nil {
+	if _, err := Parse([]string{"--nope"}, mapGetenv(map[string]string{"HARE_CONFIG_DIR": t.TempDir()})); err == nil {
 		t.Fatal("expected error for unknown flag")
 	}
 }

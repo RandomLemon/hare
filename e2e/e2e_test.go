@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -43,10 +44,11 @@ type wireMsg struct {
 }
 
 type fakeRequest struct {
-	Model    string            `json:"model"`
-	Stream   bool              `json:"stream"`
-	Messages []wireMsg         `json:"messages"`
-	Tools    []json.RawMessage `json:"tools"`
+	Model         string            `json:"model"`
+	Stream        bool              `json:"stream"`
+	Messages      []wireMsg         `json:"messages"`
+	Tools         []json.RawMessage `json:"tools"`
+	Authorization string
 }
 
 type fakeServer struct {
@@ -77,6 +79,7 @@ func (f *fakeServer) handle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	req.Authorization = r.Header.Get("Authorization")
 	f.mu.Lock()
 	idx := len(f.requests)
 	f.requests = append(f.requests, req)
@@ -192,23 +195,52 @@ func tmuxRun(t *testing.T, args ...string) string {
 	return string(out)
 }
 
-func startTUI(t *testing.T, bin, workspace, dataDir string, server *fakeServer, extraArgs ...string) string {
+func startTUIEnv(t *testing.T, bin, workspace, dataDir string, env map[string]string, extraArgs ...string) string {
 	t.Helper()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux not found")
 	}
-	name := fmt.Sprintf("hare-e2e-%d-%d", os.Getpid(), time.Now().UnixNano())
+	merged := make(map[string]string, len(env)+2)
+	for k, v := range env {
+		merged[k] = v
+	}
+	if _, ok := merged["HARE_CONFIG_DIR"]; !ok {
+		merged["HARE_CONFIG_DIR"] = t.TempDir()
+	}
+	if _, ok := merged["HARE_DATA_DIR"]; !ok {
+		merged["HARE_DATA_DIR"] = dataDir
+	}
+	keys := make([]string, 0, len(merged))
+	for k := range merged {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys)+1)
+	for _, k := range keys {
+		parts = append(parts, k+"="+shellQuote(merged[k]))
+	}
 	cmdParts := []string{shellQuote(bin)}
 	for _, a := range extraArgs {
 		cmdParts = append(cmdParts, shellQuote(a))
 	}
-	cmdLine := fmt.Sprintf("env HARE_MODEL=test HARE_BASE_URL=%s HARE_API_KEY=test HARE_DATA_DIR=%s %s",
-		shellQuote(server.srv.URL), shellQuote(dataDir), strings.Join(cmdParts, " "))
+	parts = append(parts, strings.Join(cmdParts, " "))
+	cmdLine := "env " + strings.Join(parts, " ")
+	name := fmt.Sprintf("hare-e2e-%d-%d", os.Getpid(), time.Now().UnixNano())
 	tmuxRun(t, "new-session", "-d", "-s", name, "-x", "160", "-y", "40", "-c", workspace, cmdLine)
 	t.Cleanup(func() {
 		_ = exec.Command("tmux", "kill-session", "-t", name).Run()
 	})
 	return name
+}
+
+func startTUI(t *testing.T, bin, workspace, dataDir string, server *fakeServer, extraArgs ...string) string {
+	t.Helper()
+	return startTUIEnv(t, bin, workspace, dataDir, map[string]string{
+		"HARE_MODEL":    "test",
+		"HARE_BASE_URL": server.srv.URL,
+		"HARE_API_KEY":  "test",
+		"HARE_DATA_DIR": dataDir,
+	}, extraArgs...)
 }
 
 func capturePane(name string) string {
@@ -507,4 +539,67 @@ func paneHasLine(pane string, substrings ...string) bool {
 		}
 	}
 	return false
+}
+
+func TestTUIProviderSwitch(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("tmux not found")
+	}
+	bin := buildBinary(t)
+	workspace := t.TempDir()
+	dataDir := t.TempDir()
+	configDir := t.TempDir()
+	server := newFakeServer(t,
+		e2eResponse{Text: "alpha reply"},
+		e2eResponse{Text: "beta reply"},
+	)
+	providersDir := filepath.Join(configDir, "providers")
+	if err := os.MkdirAll(providersDir, 0o755); err != nil {
+		t.Fatalf("mkdir providers: %v", err)
+	}
+	writeProvider := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(providersDir, name), []byte(content), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	writeProvider("alpha.yaml", fmt.Sprintf("baseUrl: %s\napiKey: alpha-key\nmodel: alpha-model\ncontextWindow: 128000\n", server.srv.URL))
+	writeProvider("beta.yaml", fmt.Sprintf("baseUrl: %s\napiKey: beta-key\nmodel: beta-model\ncontextWindow: 128000\n", server.srv.URL))
+	if err := os.WriteFile(filepath.Join(configDir, "config.yaml"), []byte("provider: alpha\n"), 0o644); err != nil {
+		t.Fatalf("write config.yaml: %v", err)
+	}
+	env := map[string]string{
+		"HARE_CONFIG_DIR": configDir,
+		"HARE_DATA_DIR":   dataDir,
+		"HARE_MODEL":      "",
+		"HARE_BASE_URL":   "",
+		"HARE_API_KEY":    "",
+		"HARE_PROVIDER":   "",
+		"OPENAI_API_KEY":  "",
+		"OPENAI_BASE_URL": "",
+	}
+	name := startTUIEnv(t, bin, workspace, dataDir, env)
+
+	waitForPane(t, name, "alpha/alpha-model", 15*time.Second)
+	waitForPane(t, name, "ready", 15*time.Second)
+	sendText(t, name, "hi")
+	waitForPane(t, name, "alpha reply", 15*time.Second)
+	sendText(t, name, "/provider")
+	waitForPane(t, name, "provider: alpha (available: alpha, beta)", 15*time.Second)
+	sendText(t, name, "/provider beta")
+	waitForPane(t, name, "beta/beta-model", 15*time.Second)
+	sendText(t, name, "again")
+	waitForPane(t, name, "beta reply", 15*time.Second)
+	sendText(t, name, "/provider nope")
+	waitForPane(t, name, `provider "nope" not found (available: alpha, beta)`, 15*time.Second)
+
+	reqs := server.snapshot()
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %d, want 2", len(reqs))
+	}
+	if reqs[0].Model != "alpha-model" || reqs[0].Authorization != "Bearer alpha-key" {
+		t.Errorf("request[0] model = %q, Authorization = %q; want alpha-model, Bearer alpha-key", reqs[0].Model, reqs[0].Authorization)
+	}
+	if reqs[1].Model != "beta-model" || reqs[1].Authorization != "Bearer beta-key" {
+		t.Errorf("request[1] model = %q, Authorization = %q; want beta-model, Bearer beta-key", reqs[1].Model, reqs[1].Authorization)
+	}
 }

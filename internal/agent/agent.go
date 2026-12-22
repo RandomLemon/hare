@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"sort"
 	"strings"
 
+	"github.com/RandomLemon/hare/internal/config"
 	"github.com/RandomLemon/hare/internal/llm"
 	"github.com/RandomLemon/hare/internal/session"
 	"github.com/RandomLemon/hare/internal/tools"
@@ -16,46 +19,64 @@ const maxToolRounds = 50
 
 // Config configures an Agent.
 type Config struct {
-	Client        *llm.Client
-	Session       *session.Session
-	DataDir       string
-	Cwd           string
-	SystemPrompt  string
-	Tools         []tools.Tool
-	ContextWindow int
-	Ask           bool
-	Approve       func(ctx context.Context, toolName, argsJSON string) (bool, error)
-	Emit          func(Event)
+	Client               *llm.Client
+	Session              *session.Session
+	DataDir              string
+	Cwd                  string
+	SystemPrompt         string
+	Tools                []tools.Tool
+	ContextWindow        int
+	DefaultContextWindow int                 // startup default context window when a provider omits contextWindow
+	Providers            []config.Provider   // provider catalog loaded at startup, sorted by Name
+	Provider             string              // active provider name; "" when none
+	Getenv               func(string) string // defaults to os.Getenv when nil
+	Ask                  bool
+	Approve              func(ctx context.Context, toolName, argsJSON string) (bool, error)
+	Emit                 func(Event)
 }
 
 // Agent runs the conversation loop against an LLM and a session tree.
 type Agent struct {
-	client        *llm.Client
-	session       *session.Session
-	dataDir       string
-	cwd           string
-	systemPrompt  string
-	tools         map[string]tools.Tool
-	toolOrder     []tools.Tool
-	contextWindow int
-	ask           bool
-	approve       func(ctx context.Context, toolName, argsJSON string) (bool, error)
-	emit          func(Event)
+	client               *llm.Client
+	session              *session.Session
+	dataDir              string
+	cwd                  string
+	systemPrompt         string
+	tools                map[string]tools.Tool
+	toolOrder            []tools.Tool
+	contextWindow        int
+	defaultContextWindow int
+	providers            []config.Provider
+	provider             string
+	getenv               func(string) string
+	ask                  bool
+	approve              func(ctx context.Context, toolName, argsJSON string) (bool, error)
+	emit                 func(Event)
 }
 
 // New creates an Agent from cfg.
 func New(cfg Config) *Agent {
+	getenv := cfg.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	providers := append([]config.Provider(nil), cfg.Providers...)
+	sort.Slice(providers, func(i, j int) bool { return providers[i].Name < providers[j].Name })
 	a := &Agent{
-		client:        cfg.Client,
-		session:       cfg.Session,
-		dataDir:       cfg.DataDir,
-		cwd:           cfg.Cwd,
-		systemPrompt:  cfg.SystemPrompt,
-		tools:         make(map[string]tools.Tool, len(cfg.Tools)),
-		contextWindow: cfg.ContextWindow,
-		ask:           cfg.Ask,
-		approve:       cfg.Approve,
-		emit:          cfg.Emit,
+		client:               cfg.Client,
+		session:              cfg.Session,
+		dataDir:              cfg.DataDir,
+		cwd:                  cfg.Cwd,
+		systemPrompt:         cfg.SystemPrompt,
+		tools:                make(map[string]tools.Tool, len(cfg.Tools)),
+		contextWindow:        cfg.ContextWindow,
+		defaultContextWindow: cfg.DefaultContextWindow,
+		providers:            providers,
+		provider:             cfg.Provider,
+		getenv:               getenv,
+		ask:                  cfg.Ask,
+		approve:              cfg.Approve,
+		emit:                 cfg.Emit,
 	}
 	for _, tool := range cfg.Tools {
 		a.tools[tool.Name()] = tool
@@ -372,6 +393,45 @@ func (a *Agent) Model() string { return a.client.Model }
 
 // SetModel updates the model name used for subsequent requests.
 func (a *Agent) SetModel(name string) { a.client.Model = name }
+
+// Provider returns the active provider name, or "" when none is selected.
+func (a *Agent) Provider() string { return a.provider }
+
+// ProviderNames returns the configured provider names in sorted order.
+func (a *Agent) ProviderNames() []string {
+	names := make([]string, len(a.providers))
+	for i, p := range a.providers {
+		names[i] = p.Name
+	}
+	return names
+}
+
+// SetProvider switches the active provider, updating base URL, API key, model and context window.
+func (a *Agent) SetProvider(name string) error {
+	p, err := config.ProviderByName(a.providers, name)
+	if err != nil {
+		return err
+	}
+	var key string
+	if p.APIKey != "" {
+		key, err = p.ResolveAPIKey(a.getenv)
+		if err != nil {
+			return err
+		}
+	} else {
+		key = config.FallbackAPIKey(a.getenv)
+	}
+	a.client.BaseURL = strings.TrimRight(p.BaseURL, "/")
+	a.client.APIKey = key
+	a.client.Model = p.Model
+	a.provider = p.Name
+	if p.ContextWindow != 0 {
+		a.contextWindow = p.ContextWindow
+	} else {
+		a.contextWindow = a.defaultContextWindow
+	}
+	return nil
+}
 
 // Close closes the active session file.
 func (a *Agent) Close() error {

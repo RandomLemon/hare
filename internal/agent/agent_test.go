@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/RandomLemon/hare/internal/config"
 	"github.com/RandomLemon/hare/internal/llm"
 	"github.com/RandomLemon/hare/internal/session"
 	"github.com/RandomLemon/hare/internal/tools"
@@ -898,6 +899,76 @@ func TestBranchAndSessionSwitching(t *testing.T) {
 	a.SetModel("other-model")
 	if a.Model() != "other-model" {
 		t.Fatalf("SetModel failed: %q", a.Model())
+	}
+}
+
+func TestSetProvider(t *testing.T) {
+	env := map[string]string{"HARE_API_KEY": "hare-key"}
+	a := New(Config{
+		Client:               llm.New("http://a/v1", "key-a", "model-a"),
+		ContextWindow:        64000,
+		DefaultContextWindow: 128000,
+		Provider:             "a",
+		Getenv:               func(k string) string { return env[k] },
+		Providers: []config.Provider{
+			{Name: "a", BaseURL: "http://a/v1", APIKey: "key-a", Model: "model-a", ContextWindow: 64000},
+			{Name: "b", BaseURL: "http://b/v1/", APIKey: "key-b", Model: "model-b", ContextWindow: 32000},
+			{Name: "c", BaseURL: "http://c/v1", Model: "model-c"},
+			{Name: "d", BaseURL: "http://d/v1", APIKey: "$MISSING", Model: "model-d"},
+		},
+	})
+	if a.Provider() != "a" || a.Model() != "model-a" {
+		t.Fatalf("initial Provider = %q, Model = %q", a.Provider(), a.Model())
+	}
+	if got := strings.Join(a.ProviderNames(), ","); got != "a,b,c,d" {
+		t.Fatalf("ProviderNames = %q, want a,b,c,d", got)
+	}
+
+	if err := a.SetProvider("b"); err != nil {
+		t.Fatalf("SetProvider b: %v", err)
+	}
+	if a.Provider() != "b" || a.Model() != "model-b" {
+		t.Errorf("Provider = %q, Model = %q", a.Provider(), a.Model())
+	}
+	if a.client.BaseURL != "http://b/v1" {
+		t.Errorf("BaseURL = %q, want http://b/v1", a.client.BaseURL)
+	}
+	if a.client.APIKey != "key-b" {
+		t.Errorf("APIKey = %q, want key-b", a.client.APIKey)
+	}
+	if a.contextWindow != 32000 {
+		t.Errorf("contextWindow = %d, want 32000", a.contextWindow)
+	}
+
+	if err := a.SetProvider("c"); err != nil {
+		t.Fatalf("SetProvider c: %v", err)
+	}
+	if a.contextWindow != 128000 {
+		t.Errorf("contextWindow = %d, want 128000", a.contextWindow)
+	}
+	if a.client.APIKey != "hare-key" {
+		t.Errorf("APIKey = %q, want hare-key", a.client.APIKey)
+	}
+	if a.Model() != "model-c" {
+		t.Errorf("Model = %q, want model-c", a.Model())
+	}
+
+	err := a.SetProvider("nope")
+	if err == nil || err.Error() != `provider "nope" not found (available: a, b, c, d)` {
+		t.Fatalf("SetProvider nope err = %v", err)
+	}
+	if a.Provider() != "c" || a.Model() != "model-c" || a.client.BaseURL != "http://c/v1" || a.client.APIKey != "hare-key" || a.contextWindow != 128000 {
+		t.Errorf("state changed after failed SetProvider: provider=%q model=%q baseURL=%q key=%q ctx=%d",
+			a.Provider(), a.Model(), a.client.BaseURL, a.client.APIKey, a.contextWindow)
+	}
+
+	err = a.SetProvider("d")
+	if err == nil || err.Error() != "provider d: apiKey references unset environment variable MISSING" {
+		t.Fatalf("SetProvider d err = %v", err)
+	}
+	if a.Provider() != "c" || a.Model() != "model-c" || a.client.BaseURL != "http://c/v1" || a.client.APIKey != "hare-key" || a.contextWindow != 128000 {
+		t.Errorf("state changed after failed SetProvider: provider=%q model=%q baseURL=%q key=%q ctx=%d",
+			a.Provider(), a.Model(), a.client.BaseURL, a.client.APIKey, a.contextWindow)
 	}
 }
 

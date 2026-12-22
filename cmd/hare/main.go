@@ -92,16 +92,20 @@ func main() {
 	}
 
 	a := agent.New(agent.Config{
-		Client:        client,
-		Session:       sess,
-		DataDir:       cfg.DataDir,
-		Cwd:           cfg.Cwd,
-		SystemPrompt:  systemPrompt,
-		Tools:         toolset,
-		ContextWindow: cfg.ContextWindow,
-		Ask:           cfg.Ask,
-		Approve:       approve,
-		Emit:          emit,
+		Client:               client,
+		Session:              sess,
+		DataDir:              cfg.DataDir,
+		Cwd:                  cfg.Cwd,
+		SystemPrompt:         systemPrompt,
+		Tools:                toolset,
+		ContextWindow:        cfg.ContextWindow,
+		DefaultContextWindow: cfg.DefaultContextWindow,
+		Providers:            cfg.Providers,
+		Provider:             cfg.Provider,
+		Getenv:               os.Getenv,
+		Ask:                  cfg.Ask,
+		Approve:              approve,
+		Emit:                 emit,
 	})
 
 	m := tui.NewModel(a, cfg.Cwd, initialNotice)

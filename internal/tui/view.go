@@ -183,7 +183,11 @@ func (m *Model) View() string {
 		return "terminal too small"
 	}
 
-	header := fmt.Sprintf("hare  %s  session %s  %s", m.agent.Model(), m.sessionID, m.statusText())
+	modelLabel := m.agent.Model()
+	if p := m.agent.Provider(); p != "" {
+		modelLabel = p + "/" + modelLabel
+	}
+	header := fmt.Sprintf("hare  %s  session %s  %s", modelLabel, m.sessionID, m.statusText())
 	header = styleHeader.Render(truncateRunes(header, m.width))
 
 	var bottom string
